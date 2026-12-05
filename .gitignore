@@ -1,5 +1,5 @@
 node_modules/
 dist/
 .build/
-backend/vendor/
+backend/target/
 worker/target/

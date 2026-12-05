@@ -6,11 +6,11 @@
 
 ## 使い方
 
-1. デモを開き、「ブラウザ内サーバー」が「稼働中」になるまで待ちます。初回は unkernel とアプリ入りの Alpine を取得します。WebAssembly JSPI 対応ブラウザが必要です（例：Chrome / Edge 137 以降）。
+1. デモを開き、「ブラウザ内サーバー」が「稼働中」になるまで待ちます。初回は unkernel とアプリ入りの Alpine を取得します。投稿とコメントは Pages を開くだけで使えます。WebAssembly JSPI 対応ブラウザが必要です（例：Chrome / Edge 137 以降）。
 2. 本文を入力して「投稿する」を押します。各投稿の「コメント」からスレッドを開けます。鉛筆で編集、ごみ箱で削除できます。
 3. 「AI を接続」でプロバイダーと認証方法を選びます。接続後は、本文を保存した時点でゲスト内の返信ワーカーが動きます。「AI 返信」タブで返信をまとめて読めます。
 
-投稿は端末・ブラウザごとの SQLite に残ります。同じタイムラインを開けるのは一度に一つのタブです。サイトデータを消すと投稿も消えます。
+投稿は端末・ブラウザごとの SQLite に残ります。PHP 版で保存した投稿とコメントも同じデータベースから読み出します。同じタイムラインを開けるのは一度に一つのタブです。サイトデータを消すと投稿も消えます。
 
 ## AI 接続
 
@@ -37,7 +37,7 @@ npm run relay
 - **Codex** — 「接続する」を押すと Alpine 内で `codex login --device-auth` が起動します。表示された公式リンクを開き、コードを入力して承認します。[Codex の認証](https://developers.openai.com/codex/auth/)
 - **Claude** — 自分の端末で `claude setup-token` を実行して契約アカウントで承認し、発行されたトークンをデモの入力欄に貼り付けます。ゲスト内の公式 Claude Code が `CLAUDE_CODE_OAUTH_TOKEN` として利用します。[Claude Code の認証](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)
 
-初回の AI 接続時に、選んだ公式 arm64 CLI だけを npm レジストリから取得し、SHA-512 を照合します。Codex は約 148 MiB、Claude は約 177 MiB のダウンロードで、展開後の実行ファイルをブラウザにキャッシュします。キー・トークン・CLI の認証ファイルはゲストの `/run`（メモリ上）に置くため、再読み込み後は再接続が必要です。GitHub や Actions に認証情報を登録する必要はありません。
+初回の AI 接続時に、選んだ公式 arm64 CLI だけを npm レジストリから取得し、SHA-512 を照合します。Codex は約 148 MiB、Claude は約 177 MiB のダウンロードで、展開後の実行ファイルをブラウザにキャッシュします。キー・トークンはゲストプロセスのメモリに、Codex のログインファイルは一時領域 `/run` に置きます。再読み込み後は再接続が必要です。GitHub や Actions に認証情報を登録する必要はありません。
 
 ## どこで何が動くか
 
@@ -46,19 +46,28 @@ GitHub Pages ── HTML・JS・unkernel.wasm・Alpine イメージを配信
                        ↓
 ブラウザタブ ── Web Worker ── unkernel（WebAssembly の Linux カーネル）
                               └─ Alpine Linux / aarch64
-                                  ├─ Laravel HTTP API ← vm.fetch() / vsock
+                                  ├─ kodama-server（Laravel for Rust）← vm.fetch() / vsock
                                   ├─ SQLite → ext4 仮想ディスク → IndexedDB
-                                  └─ 返信ワーカー → Rust → codex exec / claude -p
+                                  └─ 返信ワーカー → kodama-reply → codex exec / claude -p
 ```
 
-- **Laravel** が 280 文字の検証、親子関係、重複送信の抑止、編集の競合検出、返信キューを扱います。親の削除は外部キーでコメントにも反映します。
-- **Rust** がプロバイダーに合わせて公式 CLI を起動します。コメントには親投稿の本文を添え、返ったテキストを元の投稿のバージョンに結び付けます。処理中に編集・削除された古い版の応答は破棄します。
+- **Laravel for Rust 0.2.0** の HTTP ルーターと入力検証を Rust バイナリ内で実行します。`GET /api/status` は稼働中のフレームワークのバージョン（`laravel::VERSION`）を返します。[公式アプリ構成](https://github.com/laravel/rust) · [フレームワーク本体](https://github.com/laravel/rust-framework)
+- **タイムライン API** が 280 文字の検証、親子関係、重複送信の抑止、編集の競合検出、返信キューを扱います。親の削除は外部キーでコメントにも反映します。
+- **ゲスト内の返信ワーカー** がプロバイダーに合わせて公式 CLI を起動します。コメントには親投稿の本文を添え、返ったテキストを元の投稿のバージョンに結び付けます。処理中に編集・削除された古い版の応答は破棄します。
 - **推論**は選択したプロバイダーで行います。API キーモードはゲストのループバック上のゲートウェイと unkernel のホストコマンドで公式 HTTPS API に接続します。Wisp モードではゲストが TLS の終端です。リレーは宛先への TCP 通信を中継します。
 - **失敗時**も投稿は残ります。認証・利用枠・ネットワークを確認して「返信を再試行」できます。タブを閉じて中断した処理も次の起動時に再試行できます。
 
 ## ローカルビルドとテスト
 
-Node.js 24 以降と Docker Buildx を使います。ビルドは Alpine arm64 のパッケージと Laravel を収録した EROFS を作り、Rust 実行ファイルを arm64-musl 向けにクロスコンパイルします。
+Linux（x86_64 または aarch64）で、Node.js 24 以降、rustup、Zig 0.15.2、`mkfs.erofs`（erofs-utils）を使います。Cargo がプロジェクト指定の Rust を選び、HTTP サーバーと返信用の実行ファイルを `aarch64-unknown-linux-musl` 向けにビルドします。Alpine 公式 minirootfs と署名付きパッケージから、一般ユーザー権限で unkernel 用の EROFS を作ります。Docker は不要です。GitHub Actions でも同じコマンドを実行します。
+
+Ubuntu では、Node.js と rustup に加えて次のツールを用意します。
+
+```sh
+sudo apt-get install erofs-utils
+python3 -m pip install --target .build/zig ziglang==0.15.2
+export PATH="$PWD/.build/zig/ziglang:$PATH"
+```
 
 ```sh
 npm ci
@@ -73,4 +82,4 @@ npm run serve
 
 ## 使用素材
 
-[unkernel とソース](https://github.com/pithings/unkernel/tree/b033dc7) · [Alpine Linux](https://alpinelinux.org/) · [Laravel](https://github.com/laravel/framework) · [Codex](https://github.com/openai/codex) · [Claude Code](https://code.claude.com/docs/) · [Lucide](https://lucide.dev/) · [DM Sans / DM Serif Text](https://fonts.google.com/?query=DM) · [山岳写真（Unsplash）](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) · [unkernel の第三者ライセンス](https://ks250206.github.io/unkernel-backend-poc/licenses/unkernel-THIRD-PARTY.md)
+[unkernel とソース](https://github.com/pithings/unkernel/tree/b033dc7) · [Alpine Linux](https://alpinelinux.org/) · [Laravel for Rust](https://github.com/laravel/rust) · [Codex](https://github.com/openai/codex) · [Claude Code](https://code.claude.com/docs/) · [Lucide](https://lucide.dev/) · [DM Sans / DM Serif Text](https://fonts.google.com/?query=DM) · [山岳写真（Unsplash）](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) · [unkernel の第三者ライセンス](https://ks250206.github.io/unkernel-backend-poc/licenses/unkernel-THIRD-PARTY.md)

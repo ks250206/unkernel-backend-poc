@@ -22,7 +22,7 @@ fn reply(provider: &str, mode: &str, post: &str) -> Result<String, &'static str>
             if mode == "direct" {
                 cmd.args(["-c", "model_provider=\"kodama\"",
                     "-c", "model_providers.kodama.name=\"OpenAI\"",
-                    "-c", "model_providers.kodama.base_url=\"http://127.0.0.1:8788/openai/v1\"",
+                    "-c", "model_providers.kodama.base_url=\"http://127.0.0.1:8787/api/openai/v1\"",
                     "-c", "model_providers.kodama.env_key=\"OPENAI_API_KEY\"",
                     "-c", "model_providers.kodama.wire_api=\"responses\"",
                     "-m", "gpt-5.4-mini"]);
@@ -38,7 +38,7 @@ fn reply(provider: &str, mode: &str, post: &str) -> Result<String, &'static str>
                 "{\"mcpServers\":{}}", "--system-prompt", INSTRUCTIONS]);
             if mode == "direct" {
                 cmd.args(["--bare", "--model", "haiku"]);
-                cmd.env("ANTHROPIC_BASE_URL", "http://127.0.0.1:8788/anthropic");
+                cmd.env("ANTHROPIC_BASE_URL", "http://127.0.0.1:8787/api/anthropic");
             }
             cmd.env("DISABLE_AUTOUPDATER", "1");
             cmd.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");

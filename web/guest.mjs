@@ -1,4 +1,3 @@
-const app = '/opt/kodama';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function api(vm, path, method = 'GET', body) {
@@ -17,24 +16,23 @@ export async function api(vm, path, method = 'GET', body) {
 }
 
 export async function startGuest(vm, onExit, log = () => {}) {
-  const init = await vm.exec('php84', [app + '/init.php']);
-  if (init.exitCode !== 0) throw new Error(init.stderr || 'SQLite の初期化に失敗しました。');
-  async function start(label, args) {
-    const process = await vm.spawn('php84', args, { pty: false, cwd: app });
-    void process.stdin.close();
-    for (const stream of [process.stdout, process.stderr]) {
-      stream.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: log })).catch(() => {});
-    }
-    process.ended.then(() => onExit(label), () => onExit(label));
+  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+  const server = await vm.spawn('/usr/local/bin/kodama-server', [], {
+    pty: false, cwd: '/run/kodama/work',
+    env: { APP_URL: 'http://127.0.0.1:8787', APP_KEY: 'base64:' + key, LOG_CHANNEL: 'stderr' },
+  });
+  void server.stdin.close();
+  let exited = false;
+  const handleExit = () => { exited = true; onExit('Laravel for Rust'); };
+  server.ended.then(handleExit, handleExit);
+  for (const stream of [server.stdout, server.stderr]) {
+    stream.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: log })).catch(() => {});
   }
-  await start('Laravel', ['-d', 'opcache.enable_cli=1', '-d', 'opcache.validate_timestamps=0',
-    '-S', '127.0.0.1:8787', '-t', app + '/public', app + '/public/index.php']);
-  await start('API 通信', ['-S', '127.0.0.1:8788', app + '/gateway.php']);
-  await start('返信ワーカー', [app + '/worker.php']);
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 100; i++) {
+    if (exited) throw new Error('Alpine 内の Laravel for Rust が終了しました。');
     try { return await api(vm, 'status'); }
     catch (error) {
-      if (error.status || i === 49) throw error;
+      if (error.status || i === 99) throw error;
       await sleep(100);
     }
   }

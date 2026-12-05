@@ -10,13 +10,25 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - name: Install image and cross-compilation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y erofs-utils
+          python3 -m pip install --target "$RUNNER_TEMP/kodama-zig" ziglang==0.15.2
+          echo "$RUNNER_TEMP/kodama-zig/ziglang" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            .build/cargo
+          key: ${{ runner.os }}-${{ runner.arch }}-musl-${{ hashFiles('rust-toolchain.toml', 'scripts/musl-cc', 'backend/Cargo.lock', 'worker/Cargo.lock') }}
       - run: npm ci
       - run: npm run build
       - run: npm test

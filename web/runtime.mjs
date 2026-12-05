@@ -55,7 +55,7 @@ async function boot() {
     net, commands: { 'kodama-api': modelFetch },
   });
   vm.exited.then(() => report('fatal', 'unkernel が停止しました。ページを再読み込みしてください。'));
-  progress('Laravel と SQLite を起動中…');
+  progress('Laravel for Rust と SQLite を起動中…');
   return startGuest(vm, label => report('fatal', label + ' が停止しました。ページを再読み込みしてください。'));
 }
 

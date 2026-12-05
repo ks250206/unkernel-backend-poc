@@ -96,7 +96,7 @@ function render() {
   }
   $('#sort span').textContent = descending ? '新しい順' : '古い順';
   if (bootFailure) { $('#feed').innerHTML = empty('server', 'サーバーを起動できません', bootFailure, true); return; }
-  if (!ready) { $('#feed').innerHTML = empty('terminal', 'サーバーを起動しています', 'このブラウザで Alpine と Laravel を読み込んでいます。'); return; }
+  if (!ready) { $('#feed').innerHTML = empty('terminal', 'サーバーを起動しています', 'このブラウザで Alpine と Laravel for Rust を読み込んでいます。'); return; }
   let shown = view === 'timeline' ? messages.filter(m => m.parent_id === null) : messages.filter(m => m.state === 'ready');
   if (!descending) shown = [...shown].reverse();
   if (!shown.length) {
@@ -151,7 +151,7 @@ async function boot() {
     try {
       const status = await request('boot');
       $('#os').textContent = status.os;
-      $('#framework').textContent = 'Laravel ' + status.laravel.split('.')[0] + ' / Rust';
+      $('#framework').textContent = status.framework + ' ' + status.laravel;
       $('#database').textContent = 'SQLite';
       $('#server-status').textContent = '稼働中 · ' + status.arch;
       $('#status-dot').className = 'dot live';
