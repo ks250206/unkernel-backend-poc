@@ -1,0 +1,22 @@
+{
+  "name": "kodama-timeline",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "serve": "node scripts/serve.mjs",
+    "relay": "node scripts/relay.mjs",
+    "test": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@fontsource/dm-serif-text": "5.3.0",
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "lucide": "1.88.0",
+    "unkernel": "0.3.0-261202-b033dc7"
+  }
+}

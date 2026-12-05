@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "$CLAUDE_CODE_OAUTH_TOKEN" = fixture ] || exit 1
+[ "$1" = -p ] || exit 1
+cat

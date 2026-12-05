@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#234738">
+  <title>Kodama — わたしのタイムライン</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="wrap mast-inner">
+    <a class="brand" href="./" aria-label="Kodama ホーム"><i data-icon="audio-lines"></i><span>Kodama</span></a>
+    <nav class="main-nav" aria-label="メイン">
+      <button type="button" class="nav-link active" data-view="timeline"><i data-icon="layers-2"></i>タイムライン</button>
+      <button type="button" class="nav-link" data-view="replies"><i data-icon="messages-square"></i>AI 返信</button>
+    </nav>
+    <button class="settings-top" data-settings aria-label="接続設定"><i data-icon="settings-2"></i><span>接続設定</span></button>
+    <span class="user-avatar top-avatar" aria-label="あなた"><i data-icon="sprout"></i></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="cover" aria-labelledby="page-title">
+    <div class="cover-inner">
+      <div class="cover-date" id="today"></div>
+      <h1 id="page-title">わたしのタイムライン</h1>
+      <div class="cover-foot"><i data-icon="lock-keyhole"></i> 自分だけのスペース</div>
+    </div>
+  </section>
+  <div class="columns">
+    <div class="primary-column">
+      <form id="compose" class="card composer">
+        <div class="compose-main"><span class="user-avatar"><i data-icon="sprout"></i></span>
+          <div class="compose-field"><label for="post-body">あなた</label>
+            <textarea id="post-body" rows="2" placeholder="いま、どんなことを考えていますか？"></textarea>
+          </div>
+        </div>
+        <div class="compose-foot"><span class="private"><i data-icon="lock-keyhole"></i>非公開</span>
+          <span id="counter" class="counter">0 / 280</span>
+          <button class="btn primary" id="post-button" disabled><i data-icon="feather"></i>投稿する</button>
+        </div>
+      </form>
+      <div class="feed-head"><h2 id="feed-title">投稿一覧</h2><button type="button" id="sort" class="subtle"><i data-icon="arrow-down-wide-narrow"></i><span>新しい順</span></button></div>
+      <div id="feed" aria-busy="true"></div>
+    </div>
+
+    <aside>
+      <section class="card partner">
+        <div class="section-head"><span class="icon-tile amber"><i data-icon="sparkles"></i></span><h2>AI パートナー</h2></div>
+        <p id="partner-description">Codex または Claude を接続すると、投稿やコメントに返信が届きます。</p>
+        <div class="partner-providers"><span><i class="provider-glyph">C<span>_</span></i>Codex</span><span><i data-icon="asterisk"></i>Claude</span></div>
+        <button class="btn secondary connect-btn" data-settings><span id="partner-action">AI を接続</span><i data-icon="arrow-up-right"></i></button>
+      </section>
+      <section class="runtime-panel">
+        <div class="section-head"><i data-icon="terminal"></i><h2>ブラウザ内サーバー</h2></div>
+        <div class="runtime-state"><span class="dot" id="status-dot"></span><span id="server-status" role="status">起動中…</span></div>
+        <dl><div><dt>Runtime</dt><dd>unkernel</dd></div><div><dt>OS</dt><dd id="os">—</dd></div><div><dt>Backend</dt><dd id="framework">—</dd></div><div><dt>Database</dt><dd id="database">—</dd></div></dl>
+        <p><i data-icon="hard-drive"></i>投稿はこのブラウザに保存されます。</p>
+      </section>
+      <a class="source" href="https://github.com/ks250206/unkernel-backend-poc" target="_blank" rel="noopener noreferrer"><i data-icon="code"></i>GitHub でソースを見る<i data-icon="arrow-up-right"></i></a>
+    </aside>
+  </div>
+</main>
+
+<dialog id="settings">
+  <div class="modal-head"><div class="section-head"><span class="icon-tile amber"><i data-icon="sparkles"></i></span><h2>AI 接続設定</h2></div><button class="icon-btn" aria-label="閉じる" data-close><i data-icon="x"></i></button></div>
+  <form id="connection-form" class="dialog-form">
+    <fieldset><legend>返信する AI</legend><div class="choices">
+      <label><input type="radio" name="provider" value="codex" checked><span><b class="provider-glyph">C_</b>Codex</span></label>
+      <label><input type="radio" name="provider" value="claude"><span><i data-icon="asterisk"></i>Claude</span></label>
+    </div></fieldset>
+    <label class="field-label" for="auth-mode">利用方法</label>
+    <select id="auth-mode"><option value="direct">API キー</option><option value="subscription">サブスクリプション</option><option value="api">API キー（Wisp 経由）</option></select>
+    <div id="secret-field"><label class="field-label" for="secret" id="secret-label">OpenAI API キー</label>
+      <input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+    <p id="auth-help" class="hint"></p>
+    <div id="relay-field" hidden><label class="field-label" for="relay-url">Wisp リレー</label>
+      <input id="relay-url" type="url" value="ws://127.0.0.1:5001/wisp/" spellcheck="false">
+      <p class="hint">自分の PC で <code>npm run relay</code> を起動するか、ご自身の Wisp URL を入力してください。<a href="https://github.com/ks250206/unkernel-backend-poc#ai-接続" target="_blank" rel="noopener noreferrer">接続手順 ↗</a></p>
+    </div>
+    <div class="info-note"><i data-icon="info"></i><span>接続後の投稿・コメントは選んだ AI に送られます。認証情報はこのタブを閉じると消えます。公式 CLI の初回取得は約 150〜180 MiB です。</span></div>
+    <div id="device-auth" class="device" hidden><a target="_blank" rel="noopener noreferrer" id="device-url">ChatGPT で認証する ↗</a><strong id="device-code"></strong><button type="button" id="cancel-login" class="subtle">認証を中止</button></div>
+    <p class="form-status" id="connection-status" role="status"></p>
+    <div class="modal-actions"><button type="button" id="disconnect" class="btn ghost" hidden>接続を解除</button><button class="btn primary" id="connect" disabled>接続する<i data-icon="arrow-right"></i></button></div>
+  </form>
+</dialog>
+
+<dialog id="editor">
+  <div class="modal-head"><h2 id="edit-title">投稿を編集</h2><button class="icon-btn" aria-label="閉じる" data-close><i data-icon="x"></i></button></div>
+  <form id="edit-form" class="dialog-form">
+    <blockquote id="quoted"></blockquote>
+    <label class="field-label" for="edit-body">本文</label><textarea id="edit-body" rows="4" required></textarea>
+    <div class="modal-actions"><span class="counter" id="edit-count"></span><button class="btn primary" id="edit-submit">保存する</button></div>
+  </form>
+</dialog>
+<dialog id="delete-dialog">
+  <div class="modal-head"><h2>削除しますか？</h2><button class="icon-btn" aria-label="閉じる" data-close><i data-icon="x"></i></button></div>
+  <div class="dialog-form"><blockquote id="delete-quote"></blockquote><p class="hint">この投稿に付いたコメントと AI 返信も一緒に削除されます。</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>キャンセル</button><button class="btn danger" id="confirm-delete">削除する</button></div></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

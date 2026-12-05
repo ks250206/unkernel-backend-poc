@@ -1,0 +1,6 @@
+::sysinit:/usr/lib/kw/rc
+::sysinit:/usr/lib/kw/net
+::sysinit:/usr/local/sbin/kodama-start
+::respawn:/usr/bin/kwbox tty serve
+hvc0::respawn:/usr/bin/kwbox tty login
+::shutdown:/usr/lib/kw/shutdown
