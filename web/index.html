@@ -72,7 +72,22 @@
       <label><input type="radio" name="provider" value="claude"><span><i data-icon="asterisk"></i>Claude</span></label>
     </div></fieldset>
     <label class="field-label" for="auth-mode">利用方法</label>
-    <select id="auth-mode"><option value="direct">API キー</option><option value="subscription">サブスクリプション</option><option value="api">API キー（Wisp 経由）</option></select>
+    <select id="auth-mode"><option value="direct">API キー</option><option value="subscription">サブスクリプション</option><option value="api">API キー（ゲスト通信）</option></select>
+    <div id="network-field" hidden>
+      <label class="field-label" for="transport">ゲストの通信経路</label>
+      <select id="transport"><option value="tailscale">Tailscale 出口ノード</option><option value="wisp">Wisp リレー</option></select>
+      <div id="tail-field">
+        <p class="hint">スマホ1台で使う場合は、Tailscale アプリでこの端末を出口ノードとして公開し、管理画面で承認してください。</p>
+        <a id="tail-login" target="_blank" rel="noopener noreferrer" hidden>Tailscale にログイン ↗</a>
+        <label class="field-label" for="exit-node">出口ノード</label>
+        <select id="exit-node" disabled><option value="">出口ノードを選択</option></select>
+        <p id="tail-status" class="hint" role="status"></p>
+      </div>
+      <button type="button" class="btn secondary" id="switch-network" hidden></button>
+    </div>
+    <label class="field-label" for="model">返信モデル</label>
+    <select id="model"><option value="">既定のモデル</option></select>
+    <button type="button" class="subtle" id="load-models">Codex CLI からモデル一覧を読み込む</button>
     <div id="secret-field"><label class="field-label" for="secret" id="secret-label">OpenAI API キー</label>
       <input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
     <p id="auth-help" class="hint"></p>
@@ -81,6 +96,13 @@
       <p class="hint">自分の PC で <code>npm run relay</code> を起動するか、ご自身の Wisp URL を入力してください。<a href="https://github.com/ks250206/unkernel-backend-poc#ai-接続" target="_blank" rel="noopener noreferrer">接続手順 ↗</a></p>
     </div>
     <div class="info-note"><i data-icon="info"></i><span>接続後の投稿・コメントは選んだ AI に送られます。認証情報はこのタブを閉じると消えます。公式 CLI の初回取得は約 150〜180 MiB です。</span></div>
+    <div id="claude-auth" class="device" hidden>
+      <a id="claude-url" target="_blank" rel="noopener noreferrer">Claude で認証する ↗</a>
+      <label for="claude-code">認証後に表示されたコード</label>
+      <input id="claude-code" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn secondary" id="send-code">コードを送る</button>
+      <button type="button" class="subtle" id="cancel-claude">認証を中止</button>
+    </div>
     <div id="device-auth" class="device" hidden><a target="_blank" rel="noopener noreferrer" id="device-url">ChatGPT で認証する ↗</a><strong id="device-code"></strong><button type="button" id="cancel-login" class="subtle">認証を中止</button></div>
     <p class="form-status" id="connection-status" role="status"></p>
     <div class="modal-actions"><button type="button" id="disconnect" class="btn ghost" hidden>接続を解除</button><button class="btn primary" id="connect" disabled>接続する<i data-icon="arrow-right"></i></button></div>

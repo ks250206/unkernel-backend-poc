@@ -88,6 +88,8 @@ impl Mode {
 pub struct Connection {
     pub provider: Provider,
     pub mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     #[serde(skip_serializing)]
     pub secret: Option<String>,
 }
@@ -108,6 +110,16 @@ async fn connect(
     timeline: Inject<Timeline>,
     laravel::axum::Json(conn): laravel::axum::Json<Connection>,
 ) -> Result<Json<Connection>> {
+    if let Some(model) = &conn.model
+        && (model.is_empty()
+            || model.len() > 100
+            || !model.as_bytes()[0].is_ascii_alphanumeric()
+            || !model
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)))
+    {
+        return Err(ApiError::invalid("モデル名を確認してください。"));
+    }
     let cli = format!("/opt/agents/{}", conn.provider.name());
     if !fs::metadata(cli).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) {
         return Err(ApiError::conflict("先に公式 CLI を読み込んでください。"));

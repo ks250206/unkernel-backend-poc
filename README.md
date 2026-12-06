@@ -18,12 +18,23 @@
 | --- | --- | --- |
 | Codex / API キー | OpenAI API キー | ブラウザから公式 Responses API へ |
 | Claude / API キー | Anthropic API キー | ブラウザから公式 Messages API へ |
-| Codex / サブスクリプション | Codex を利用できる ChatGPT プラン。セキュリティ設定でデバイスコード認証を許可 | Wisp 経由で公式 CLI がログイン |
-| Claude / サブスクリプション | Claude Code を利用できるプラン。自分の Claude Code で発行したセットアップトークン | Wisp 経由で公式 CLI が接続 |
+| Codex / サブスクリプション | Codex を利用できる ChatGPT プラン。セキュリティ設定でデバイスコード認証を許可 | Tailscale の出口ノードまたは Wisp 経由でデバイス認証 |
+| Claude / サブスクリプション | Claude Code を利用できるプラン | Tailscale の出口ノードまたは Wisp 経由でブラウザ認証 |
 
-**API キー**を使う場合はデモ画面にキーを入力するだけです。API 利用分には各社の API 料金が適用されます。「API キー（Wisp 経由）」も選べます。
+**API キー**を使う場合はデモ画面にキーを入力するだけです。API 利用分には各社の API 料金が適用されます。ゲスト内の CLI から通信したい場合は「API キー（ゲスト通信）」で経路を選べます。
 
-**サブスクリプション**を使う場合は、ゲストが公式サービスと TLS 通信するための Wisp リレーを用意します。同じ PC で次を実行すると、Pages 上のデモから同梱のループバック専用リレーを利用できます。Node.js 24 以降が必要です。
+### スマホだけでサブスクリプションを使う
+
+1. iPhone または Android の Tailscale アプリで端末を出口ノードとして公開し、tailnet の管理画面で承認します。ゲストを登録するアカウントには、その出口を利用する権限が必要です。[出口ノードの設定](https://tailscale.com/docs/features/exit-nodes/how-to/setup)
+2. Pages の「AI 接続設定」で「サブスクリプション」→「Tailscale 出口ノード」→「Tailscale を有効にして再起動」を選びます。再起動後も投稿とコメントは残ります。
+3. 「Tailscale にログイン」を開き、同じ tailnet にゲストを登録します。Pages に戻り、「出口ノード」からスマホを選び、「出口ノードが利用可能です」と表示されるまで待ちます。
+4. 返信モデルを選んで「接続する」を押し、下記の手順で AI の契約アカウントにログインします。
+
+Tailscale は unkernel SDK に内蔵されています。ゲストは一時ノードとして参加し、選択した出口に DNS と外向き IPv4 通信を送ります。出口がオフラインになると通信は止まります。Wisp サーバーの設置は不要です。通常の再読み込みでゲストの鍵と AI 接続を破棄し、標準の通信設定に戻ります。[unkernel の仕様](https://github.com/pithings/unkernel/blob/b033dc7/docs/1.sdk/5.tailscale.md)
+
+### Wisp を使う場合
+
+通信経路で「Wisp リレー」を選びます。同じ PC で次を実行すると、Pages 上のデモから同梱のループバック専用リレーを利用できます。Node.js 24 以降が必要です。
 
 ```sh
 git clone https://github.com/ks250206/unkernel-backend-poc.git
@@ -35,7 +46,12 @@ npm run relay
 デモの「AI 接続設定」で「サブスクリプション」を選び、リレー欄を `ws://127.0.0.1:5001/wisp/` にします。ブラウザにローカルネットワークの許可を求められたら、この接続を許可してください。スマートフォンなど別端末からは、その端末から到達できる自分の `wss://` リレーを指定します。
 
 - **Codex** — 「接続する」を押すと Alpine 内で `codex login --device-auth` が起動します。表示された公式リンクを開き、コードを入力して承認します。[Codex の認証](https://developers.openai.com/codex/auth/)
-- **Claude** — 自分の端末で `claude setup-token` を実行して契約アカウントで承認し、発行されたトークンをデモの入力欄に貼り付けます。ゲスト内の公式 Claude Code が `CLAUDE_CODE_OAUTH_TOKEN` として利用します。[Claude Code の認証](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)
+- **Claude** — トークン欄を空にして接続すると、ゲスト内で公式の `claude setup-token` が起動します。「Claude で認証する」を開き、表示されたコードを Pages に戻って入力します。発行済みのセットアップトークンも利用できます。[Claude Code の認証](https://code.claude.com/docs/en/authentication)
+
+### 返信モデル
+
+Codex は「Codex CLI からモデル一覧を読み込む」で公式バイナリを取得し、ゲスト内で `codex debug models --bundled` を実行して公開候補を表示します。Claude は Haiku、Sonnet、Opus、Fable の別名から選べます。選んだモデルは毎回の返信で CLI に渡します。利用可能なモデルは契約や API アカウントによって異なります。「既定のモデル」は従来の設定を使います。[モデル選択の参考実装](https://github.com/ks250206/llm-sync-write)
+
 
 初回の AI 接続時に、選んだ公式 arm64 CLI だけを npm レジストリから取得し、SHA-512 を照合します。Codex は約 148 MiB、Claude は約 177 MiB のダウンロードで、展開後の実行ファイルをブラウザにキャッシュします。キー・トークンはゲストプロセスのメモリに、Codex のログインファイルは一時領域 `/run` に置きます。再読み込み後は再接続が必要です。GitHub や Actions に認証情報を登録する必要はありません。
 

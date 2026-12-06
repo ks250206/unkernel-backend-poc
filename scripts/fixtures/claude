@@ -1,4 +1,11 @@
 #!/bin/sh
 [ "$CLAUDE_CODE_OAUTH_TOKEN" = fixture ] || exit 1
 [ "$1" = -p ] || exit 1
-cat
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --model ]; then
+    [ "$2" = sonnet ] || exit 1
+    exec cat
+  fi
+  shift
+done
+exit 1

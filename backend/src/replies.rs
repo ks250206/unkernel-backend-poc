@@ -28,6 +28,7 @@ async fn generate(job: &Job) -> Result<String, &'static str> {
     let session = &job.session;
     let mut cmd = Command::new("/usr/local/bin/kodama-reply");
     cmd.args([session.provider.name(), session.mode.name()])
+        .args(session.model.as_deref())
         .current_dir("/run/kodama/work")
         .process_group(0)
         .stdin(Stdio::piped())

@@ -28,7 +28,18 @@ async function modelFetch(command) {
   return JSON.stringify({ status: result.status, type: result.headers.get('Content-Type') || 'application/json', body: await result.text() });
 }
 
-async function boot() {
+let previousTailStatus = '';
+function tailEvent(event) {
+  if (event.type === 'state') return; // This tab uses an ephemeral node. Its private keys stay in the SDK.
+  if (event.type === 'authurl') { report('tail-login', event.url); return; }
+  const { state, exitNodes, exitNode, authURL, error } = event.status;
+  const snapshot = { state, nodes: exitNodes, exit: exitNode, url: authURL, error };
+  const serialized = JSON.stringify(snapshot);
+  if (serialized !== previousTailStatus) report('tail-status', snapshot);
+  previousTailStatus = serialized;
+}
+
+async function boot({ tailscale = false } = {}) {
   const support = await checkSupport();
   if (!support.ok) throw new Error('このブラウザでは unkernel を起動できません。WebAssembly JSPI 対応の Chrome または Edge 137 以降などで開いてください。');
   progress('Alpine を読み込み中…');
@@ -50,9 +61,12 @@ async function boot() {
     distro: new BaseDisk({ size: image.length, read: (off, len) => image.subarray(off, off + len) }),
     disks: [{ kind: 'data', template: 'bundled', backend: 'idb', name: 'kodama-timeline' }],
     memoryMiB: 1536, memoryFallbackMiB: [1024, 768, 512],
-    log: message => console.debug(message),
+    log: message => { if (!tailscale) console.debug(message); },
     onDiskError: () => report('fatal', '投稿用ディスクに保存できません。ブラウザの空き容量を確認してください。'),
-    net, commands: { 'kodama-api': modelFetch },
+    // The SDK requires a backend spec. Empty servers leave no Wisp fallback.
+    net: tailscale ? { kind: 'net', backend: { kind: 'wisp', servers: [] },
+      tailscale: { hostname: 'kodama', ephemeral: true } } : net,
+    onTailscale: tailEvent, commands: { 'kodama-api': modelFetch },
   });
   vm.exited.then(() => report('fatal', 'unkernel が停止しました。ページを再読み込みしてください。'));
   progress('Laravel for Rust と SQLite を起動中…');
@@ -99,22 +113,67 @@ async function deviceLogin() {
   }
   try {
     await Promise.all([login.stdout, login.stderr].map(s => s.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: show }))));
-    if ((await login.ended).code !== 0) throw new Error('デバイス認証が完了しませんでした。ChatGPT のセキュリティ設定とリレーを確認してください。');
+    if ((await login.ended).code !== 0) throw new Error('デバイス認証が完了しませんでした。ChatGPT のセキュリティ設定と通信経路を確認してください。');
   } finally { login = null; }
 }
 
-async function configure({ provider, mode, secret, relayUrl }) {
+async function claudeLogin() {
+  progress('Claude の認証リンクを取得中…');
+  const pty = await vm.spawn('/opt/agents/claude', ['setup-token'], {
+    pty: true, cols: 2000, rows: 30, cwd: '/run/kodama/work',
+    env: { HOME: '/run/kodama/home', BROWSER: 'true', DISABLE_AUTOUPDATER: '1' },
+  });
+  login = pty;
+  let terminal = '', lastUrl = '';
+  const decoder = new TextDecoder();
+  try {
+    for await (const bytes of pty.output) {
+      terminal = (terminal + decoder.decode(bytes, { stream: true })).slice(-32000);
+      // The CLI renders the complete authorization URL in an OSC 8 hyperlink.
+      for (const match of terminal.matchAll(/\x1b\]8;[^;\x07]*;(https:\/\/claude\.ai\/oauth\/authorize\?[^\x07\x1b\s]+)(?:\x07|\x1b\\)/g)) {
+        if (lastUrl !== match[1]) report('claude-login', match[1]);
+        lastUrl = match[1];
+      }
+      const token = terminal.match(/(sk-ant-oat[0-9]+-[A-Za-z0-9_-]{20,})(?=[\x1b\s])/);
+      if (token) return token[1];
+    }
+    throw new Error('Claude の認証が終了しました。再試行するか、セットアップトークンを入力してください。');
+  } finally { login = null; await pty.close().catch(() => {}); }
+}
+
+async function loadAgent(provider) {
+  await agents.load(provider, progress);
+  if (!mounted) {
+    await vm.mount('/opt/agents', agents.fs, { readOnly: true });
+    mounted = true;
+  }
+}
+
+async function models() {
+  await loadAgent('codex');
+  const result = await vm.exec('/opt/agents/codex', ['debug', 'models', '--bundled'], {
+    cwd: '/run/kodama/work', env: { HOME: '/run/kodama/home' }, signal: AbortSignal.timeout(60000),
+  });
+  if (result.exitCode !== 0) throw new Error('Codex のモデル一覧を取得できませんでした。');
+  return JSON.parse(result.stdout).models.filter(m => m.visibility === 'list' && /^[a-zA-Z0-9][\w.-]{0,99}$/.test(m.slug))
+    .map(m => ({ id: m.slug, name: m.display_name || m.slug }));
+}
+
+async function configure({ provider, mode, secret, relayUrl, model, transport }) {
   if (configuring) throw new Error('接続処理中です。');
   configuring = true;
   try {
-    if (mode !== 'direct') await connectRelay(relayUrl);
-    await agents.load(provider, progress);
-    if (!mounted) {
-      await vm.mount('/opt/agents', agents.fs, { readOnly: true });
-      mounted = true;
+    if (mode !== 'direct') {
+      if ((transport === 'tailscale') !== Boolean(vm.tailscale)) throw new Error('選んだ通信経路でゲストを再起動してください。');
+      if (vm.tailscale) {
+        if (!vm.tailscale.status().exitNode?.usable || vm.tailscale.status().state !== 'running')
+          throw new Error('利用可能な Tailscale 出口ノードを選んでください。');
+      } else await connectRelay(relayUrl);
     }
+    await loadAgent(provider);
+    if (provider === 'claude' && mode === 'subscription' && !secret) secret = await claudeLogin();
     if (provider === 'codex' && mode === 'subscription') await deviceLogin();
-    return await api(vm, 'connection', 'PUT', { provider, mode, secret });
+    return await api(vm, 'connection', 'PUT', { provider, mode, secret, model: model || null });
   } finally {
     configuring = false;
   }
@@ -123,8 +182,18 @@ async function configure({ provider, mode, secret, relayUrl }) {
 self.onmessage = async ({ data: { id, action, args } }) => {
   try {
     let value;
-    if (action === 'boot') value = await boot();
-    else if (action === 'configure') value = await configure(args);
+    if (action === 'boot') value = await boot(args);
+    else if (action === 'models') value = await models();
+    else if (action === 'sync') await vm.sync();
+    else if (action === 'exit-node') {
+      const node = vm.tailscale?.status().exitNodes.find(n => n.address === args && n.online !== false);
+      if (!node) throw new Error('出口ノードを利用できません。承認と接続状態を確認してください。');
+      vm.tailscale.setExitNode(node.address);
+    } else if (action === 'claude-code') {
+      if (!login?.write || !/^[\x21-\x7e]{1,4096}$/.test(args)) throw new Error('認証コードを確認してください。');
+      await login.write(args);
+      await login.write('\r');
+    } else if (action === 'configure') value = await configure(args);
     else if (action === 'cancel-login') login?.kill('TERM');
     else if (action === 'api') {
       value = await api(vm, args.path, args.method, args.body);

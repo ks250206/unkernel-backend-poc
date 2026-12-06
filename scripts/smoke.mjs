@@ -65,8 +65,10 @@ try {
   // A deterministic CLI fixture exercises the real guest worker without an account or paid inference.
   const fixture = path.resolve('scripts/fixtures');
   await vm.mount('/opt/agents', nodeFs(fixture), { readOnly: true });
-  const session = await api(vm, 'connection', 'PUT', { provider: 'claude', mode: 'subscription', secret: 'fixture' });
-  assert.deepEqual(session, { provider: 'claude', mode: 'subscription' });
+  const credential = { provider: 'claude', mode: 'subscription', secret: 'fixture' };
+  await assert.rejects(api(vm, 'connection', 'PUT', { ...credential, model: '--version' }), e => e.status === 422);
+  const session = await api(vm, 'connection', 'PUT', { ...credential, model: 'sonnet' });
+  assert.deepEqual(session, { provider: 'claude', mode: 'subscription', model: 'sonnet' });
   assert.deepEqual((await api(vm, 'status')).session, session);
   await api(vm, 'messages/' + comment.id + '/reply', 'POST');
   let replied;
