@@ -30,6 +30,8 @@
 3. 「Tailscale にログイン」を開き、同じ tailnet にゲストを登録します。Pages に戻り、「出口ノード」からスマホを選び、「出口ノードが利用可能です」と表示されるまで待ちます。
 4. 返信モデルを選んで「接続する」を押し、下記の手順で AI の契約アカウントにログインします。
 
+**出口一覧が空の場合**　管理画面に表示される `kodama` はブラウザ内のゲストです。スマホ本体の行で「… → Edit route settings → Use as exit node」をオンにして保存し、開いている Pages に戻ります。端末一覧は自動で更新されます。スマホが「ゲストから見える端末」にも出ない場合は、両者が同じ tailnet にいるか確認してください。承認済みで独自のアクセス制御を使っている場合は、ゲストに出口を使う権限（`autogroup:internet` 宛て）があるか管理者に確認してください。[Tailscale の端末一覧](https://login.tailscale.com/admin/machines) · [出口が表示されない場合](https://tailscale.com/docs/features/exit-nodes/troubleshooting)
+
 Tailscale は unkernel SDK に内蔵されています。ゲストは一時ノードとして参加し、選択した出口に DNS と外向き IPv4 通信を送ります。出口がオフラインになると通信は止まります。Wisp サーバーの設置は不要です。通常の再読み込みでゲストの鍵と AI 接続を破棄し、標準の通信設定に戻ります。[unkernel の仕様](https://github.com/pithings/unkernel/blob/b033dc7/docs/1.sdk/5.tailscale.md)
 
 ### Wisp を使う場合

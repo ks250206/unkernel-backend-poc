@@ -280,11 +280,16 @@ function drawTail() {
     picker.add(opt);
   }
   picker.value = tail.exit?.selected || '';
+  const empty = tailEnabled && tail.state === 'running' && !tail.nodes?.length;
+  $('#exit-help').hidden = !empty;
+  $('#visible-peers').textContent = !empty ? '' : tail.peers?.length
+    ? 'ゲストから見える端末（出口としては未検出）: ' + tail.peers.join('、')
+    : 'ゲストから見えるほかの端末はありません。スマホのアプリと Kodama が同じ tailnet に参加しているか確認してください。';
   const states = { 'needs-login': 'ゲストを tailnet に登録してください。', 'needs-machine-auth': '管理画面でゲストを承認してください。',
     connecting: 'Tailscale に接続中…', stopped: 'Tailscale が停止しました。', 'logged-out': 'ログアウトしました。' };
   $('#tail-status').textContent = !tailEnabled ? '' : tail.error ? 'Tailscale の接続エラー: ' + tail.error :
     tail.exit ? (tail.exit.usable && tail.state === 'running' ? '出口ノードが利用可能です。' : '出口ノードの接続を待っています。') :
-    tail.state === 'running' ? (tail.nodes?.length ? '出口ノードを選択してください。' : '承認済みの出口ノードが見つかりません。') :
+    tail.state === 'running' ? (tail.nodes?.length ? '出口ノードを選択してください。' : 'Kodama は接続済みです。利用できる出口ノードがまだ通知されていません。') :
     states[tail.state] || 'Tailscale のログインを準備中…';
   drawStatus();
 }

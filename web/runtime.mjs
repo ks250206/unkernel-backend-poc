@@ -32,8 +32,11 @@ let previousTailStatus = '';
 function tailEvent(event) {
   if (event.type === 'state') return; // This tab uses an ephemeral node. Its private keys stay in the SDK.
   if (event.type === 'authurl') { report('tail-login', event.url); return; }
-  const { state, exitNodes, exitNode, authURL, error } = event.status;
+  const { state, exitNodes, exitNode, authURL, error, peers } = event.status;
   const snapshot = { state, nodes: exitNodes, exit: exitNode, url: authURL, error };
+  if (state === 'running' && !exitNodes.length) {
+    snapshot.peers = peers.map(peer => peer.name || peer.addresses[0]).filter(Boolean).sort();
+  }
   const serialized = JSON.stringify(snapshot);
   if (serialized !== previousTailStatus) report('tail-status', snapshot);
   previousTailStatus = serialized;

@@ -82,6 +82,11 @@
         <label class="field-label" for="exit-node">出口ノード</label>
         <select id="exit-node" disabled><option value="">出口ノードを選択</option></select>
         <p id="tail-status" class="hint" role="status"></p>
+        <div id="exit-help" hidden>
+          <p id="visible-peers" class="hint"></p>
+          <p class="hint">スマホの Tailscale アプリで出口の提供（iPhone は「Run Exit Node」、Android は「Run as exit node」）を有効にし、管理画面でスマホ本体の「… → Edit route settings → Use as exit node」にチェックして保存してください。出口一覧は自動で更新されます。</p>
+          <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer">Tailscale の端末一覧を開く ↗</a>
+        </div>
       </div>
       <button type="button" class="btn secondary" id="switch-network" hidden></button>
     </div>
