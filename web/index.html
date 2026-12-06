@@ -82,6 +82,7 @@
         <label class="field-label" for="exit-node">出口ノード</label>
         <select id="exit-node" disabled><option value="">出口ノードを選択</option></select>
         <p id="tail-status" class="hint" role="status"></p>
+        <button type="button" class="subtle" id="forget-tail" hidden>このブラウザの Tailscale 登録を解除</button>
         <div id="exit-help" hidden>
           <p id="visible-peers" class="hint"></p>
           <p class="hint">スマホの Tailscale アプリで出口の提供（iPhone は「Run Exit Node」、Android は「Run as exit node」）を有効にし、管理画面でスマホ本体の「… → Edit route settings → Use as exit node」にチェックして保存してください。出口一覧は自動で更新されます。</p>
@@ -92,7 +93,6 @@
     </div>
     <label class="field-label" for="model">返信モデル</label>
     <select id="model"><option value="">既定のモデル</option></select>
-    <button type="button" class="subtle" id="load-models">Codex CLI からモデル一覧を読み込む</button>
     <div id="secret-field"><label class="field-label" for="secret" id="secret-label">OpenAI API キー</label>
       <input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
     <p id="auth-help" class="hint"></p>
@@ -100,7 +100,7 @@
       <input id="relay-url" type="url" value="ws://127.0.0.1:5001/wisp/" spellcheck="false">
       <p class="hint">自分の PC で <code>npm run relay</code> を起動するか、ご自身の Wisp URL を入力してください。<a href="https://github.com/ks250206/unkernel-backend-poc#ai-接続" target="_blank" rel="noopener noreferrer">接続手順 ↗</a></p>
     </div>
-    <div class="info-note"><i data-icon="info"></i><span>接続後の投稿・コメントは選んだ AI に送られます。認証情報はこのタブを閉じると消えます。公式 CLI の初回取得は約 150〜180 MiB です。</span></div>
+    <div class="info-note"><i data-icon="info"></i><span>接続後の投稿・コメントは選んだ AI に送られます。AI の認証情報は再読み込みで消えます。Tailscale の登録はこのブラウザに保存します。公式 CLI の初回取得は約 150〜180 MiB です。</span></div>
     <div id="claude-auth" class="device" hidden>
       <a id="claude-url" target="_blank" rel="noopener noreferrer">Claude で認証する ↗</a>
       <label for="claude-code">認証後に表示されたコード</label>

@@ -1,6 +1,7 @@
 import { BaseDisk, checkSupport, createKernel, policyBackend, wispBackend } from './sdk/web.mjs';
 import { api, startGuest } from './guest.mjs';
 import { agentFiles } from './agents.mjs';
+import { loadIdentity, saveIdentity, clearIdentity } from './tail-identity.mjs';
 
 const report = (type, value) => self.postMessage({ type, value });
 const progress = value => report('progress', value);
@@ -30,7 +31,10 @@ async function modelFetch(command) {
 
 let previousTailStatus = '';
 function tailEvent(event) {
-  if (event.type === 'state') return; // This tab uses an ephemeral node. Its private keys stay in the SDK.
+  if (event.type === 'state') {
+    saveIdentity(event.state).catch(() => report('fatal', 'Tailscale の登録情報を保存できません。サイトの保存領域を確認してください。'));
+    return;
+  }
   if (event.type === 'authurl') { report('tail-login', event.url); return; }
   const { state, exitNodes, exitNode, authURL, error, peers } = event.status;
   const snapshot = { state, nodes: exitNodes, exit: exitNode, url: authURL, error };
@@ -42,7 +46,7 @@ function tailEvent(event) {
   previousTailStatus = serialized;
 }
 
-async function boot({ tailscale = false } = {}) {
+async function boot({ tailscale = false, exitNode, mobile = false } = {}) {
   const support = await checkSupport();
   if (!support.ok) throw new Error('このブラウザでは unkernel を起動できません。WebAssembly JSPI 対応の Chrome または Edge 137 以降などで開いてください。');
   progress('Alpine を読み込み中…');
@@ -60,15 +64,16 @@ async function boot({ tailscale = false } = {}) {
       return { write() {}, end() {}, destroy() {}, pause() {}, resume() {}, buffered: 0 };
     },
   };
+  const state = tailscale ? await loadIdentity() : undefined;
   vm = await createKernel({
     distro: new BaseDisk({ size: image.length, read: (off, len) => image.subarray(off, off + len) }),
     disks: [{ kind: 'data', template: 'bundled', backend: 'idb', name: 'kodama-timeline' }],
-    memoryMiB: 1536, memoryFallbackMiB: [1024, 768, 512],
+    memoryMiB: mobile ? 512 : 1536, memoryFallbackMiB: mobile ? [] : [1024, 768, 512],
     log: message => { if (!tailscale) console.debug(message); },
     onDiskError: () => report('fatal', '投稿用ディスクに保存できません。ブラウザの空き容量を確認してください。'),
     // The SDK requires a backend spec. Empty servers leave no Wisp fallback.
     net: tailscale ? { kind: 'net', backend: { kind: 'wisp', servers: [] },
-      tailscale: { hostname: 'kodama', ephemeral: true } } : net,
+      tailscale: { hostname: 'kodama', state, exitNode } } : net,
     onTailscale: tailEvent, commands: { 'kodama-api': modelFetch },
   });
   vm.exited.then(() => report('fatal', 'unkernel が停止しました。ページを再読み込みしてください。'));
@@ -152,16 +157,6 @@ async function loadAgent(provider) {
   }
 }
 
-async function models() {
-  await loadAgent('codex');
-  const result = await vm.exec('/opt/agents/codex', ['debug', 'models', '--bundled'], {
-    cwd: '/run/kodama/work', env: { HOME: '/run/kodama/home' }, signal: AbortSignal.timeout(60000),
-  });
-  if (result.exitCode !== 0) throw new Error('Codex のモデル一覧を取得できませんでした。');
-  return JSON.parse(result.stdout).models.filter(m => m.visibility === 'list' && /^[a-zA-Z0-9][\w.-]{0,99}$/.test(m.slug))
-    .map(m => ({ id: m.slug, name: m.display_name || m.slug }));
-}
-
 async function configure({ provider, mode, secret, relayUrl, model, transport }) {
   if (configuring) throw new Error('接続処理中です。');
   configuring = true;
@@ -186,7 +181,10 @@ self.onmessage = async ({ data: { id, action, args } }) => {
   try {
     let value;
     if (action === 'boot') value = await boot(args);
-    else if (action === 'models') value = await models();
+    else if (action === 'forget-tail') {
+      await vm.tailscale.logout();
+      await clearIdentity();
+    }
     else if (action === 'sync') await vm.sync();
     else if (action === 'exit-node') {
       const node = vm.tailscale?.status().exitNodes.find(n => n.address === args && n.online !== false);

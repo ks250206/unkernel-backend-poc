@@ -32,7 +32,7 @@
 
 **出口一覧が空の場合**　管理画面に表示される `kodama` はブラウザ内のゲストです。スマホ本体の行で「… → Edit route settings → Use as exit node」をオンにして保存し、開いている Pages に戻ります。端末一覧は自動で更新されます。スマホが「ゲストから見える端末」にも出ない場合は、両者が同じ tailnet にいるか確認してください。承認済みで独自のアクセス制御を使っている場合は、ゲストに出口を使う権限（`autogroup:internet` 宛て）があるか管理者に確認してください。[Tailscale の端末一覧](https://login.tailscale.com/admin/machines) · [出口が表示されない場合](https://tailscale.com/docs/features/exit-nodes/troubleshooting)
 
-Tailscale は unkernel SDK に内蔵されています。ゲストは一時ノードとして参加し、選択した出口に DNS と外向き IPv4 通信を送ります。出口がオフラインになると通信は止まります。Wisp サーバーの設置は不要です。通常の再読み込みでゲストの鍵と AI 接続を破棄し、標準の通信設定に戻ります。[unkernel の仕様](https://github.com/pithings/unkernel/blob/b033dc7/docs/1.sdk/5.tailscale.md)
+Tailscale は unkernel SDK に内蔵されています。ゲストはこのブラウザに保存したノード鍵で同じ端末として参加し、選択した出口に DNS と外向き IPv4 通信を送ります。出口がオフラインになると通信は止まります。Wisp サーバーの設置は不要です。再読み込み後も通信経路と出口ノードの選択を復元します。以前の一時ノードから移行する際は初回だけ再登録してください。「このブラウザの Tailscale 登録を解除」でログアウトし、保存した鍵を削除できます。ブラウザのサイトデータを消した場合も次回は再登録が必要です。[unkernel の仕様](https://github.com/pithings/unkernel/blob/b033dc7/docs/1.sdk/5.tailscale.md)
 
 ### Wisp を使う場合
 
@@ -52,10 +52,10 @@ npm run relay
 
 ### 返信モデル
 
-Codex は「Codex CLI からモデル一覧を読み込む」で公式バイナリを取得し、ゲスト内で `codex debug models --bundled` を実行して公開候補を表示します。Claude は Haiku、Sonnet、Opus、Fable の別名から選べます。選んだモデルは毎回の返信で CLI に渡します。利用可能なモデルは契約や API アカウントによって異なります。「既定のモデル」は従来の設定を使います。[モデル選択の参考実装](https://github.com/ks250206/llm-sync-write)
+Codex の候補は固定バージョンの公式 CLI の `codex debug models --bundled` から取得して同梱しています。ログインや CLI のダウンロード前から選べます。Claude は Haiku、Sonnet、Opus、Fable の別名から選べます。選んだモデルは毎回の返信で CLI に渡します。利用可能なモデルは契約や API アカウントによって異なります。「既定のモデル」は従来の設定を使います。[モデル選択の参考実装](https://github.com/ks250206/llm-sync-write)
 
 
-初回の AI 接続時に、選んだ公式 arm64 CLI だけを npm レジストリから取得し、SHA-512 を照合します。Codex は約 148 MiB、Claude は約 177 MiB のダウンロードで、展開後の実行ファイルをブラウザにキャッシュします。キー・トークンはゲストプロセスのメモリに、Codex のログインファイルは一時領域 `/run` に置きます。再読み込み後は再接続が必要です。GitHub や Actions に認証情報を登録する必要はありません。
+初回の AI 接続時に、選んだ公式 arm64 CLI だけを npm レジストリから取得し、SHA-512 を照合します。Codex は約 148 MiB、Claude は約 177 MiB のダウンロードで、圧縮ファイルと展開した実行ファイルをブラウザの端末内ストレージ（OPFS）に分割して書き込みます。初回に使う容量の目安は Codex が約 423 MiB、Claude が約 557 MiB です。途中でタブが再読み込みされたら「接続する」を押してください。取得は保存済みの位置から、展開は保存済みの圧縮ファイルから再開します。展開済みの CLI は次回も再利用します。キー・トークンはゲストプロセスのメモリに、Codex のログインファイルは一時領域 `/run` に置きます。再読み込み後は再接続が必要です。GitHub や Actions に認証情報を登録する必要はありません。
 
 ## どこで何が動くか
 

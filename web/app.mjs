@@ -1,3 +1,5 @@
+import { codexModels } from './codex-models.mjs';
+
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -11,8 +13,21 @@ let messages = [], session = null, view = 'timeline', descending = true, edit, r
 const restartKey = 'kodama-network-restart';
 const resume = JSON.parse(sessionStorage.getItem(restartKey) || 'null');
 sessionStorage.removeItem(restartKey);
-const tailEnabled = resume?.transport === 'tailscale';
-let tail = {}, loadingModels = false, codexModels = [], shownProvider = '';
+const prefsKey = 'kodama-connection-preferences';
+const settingsKey = 'kodama-settings-open';
+const prefs = JSON.parse(localStorage.getItem(prefsKey) || '{}');
+if (resume) {
+  Object.assign(prefs, { network: resume.transport, transport: resume.transport, provider: resume.provider, mode: resume.mode });
+  prefs[resume.provider + 'Model'] = resume.model || '';
+  localStorage.setItem(prefsKey, JSON.stringify(prefs));
+}
+const tailEnabled = prefs.network === 'tailscale';
+let tail = {}, shownProvider = '';
+function savePrefs() {
+  Object.assign(prefs, { provider: provider(), mode: $('#auth-mode').value, transport: $('#transport').value });
+  prefs[provider() + 'Model'] = $('#model').value;
+  localStorage.setItem(prefsKey, JSON.stringify(prefs));
+}
 const expanded = new Set(), requests = new Map();
 const nameOf = provider => provider === 'codex' ? 'Codex' : 'Claude';
 const counter = value => [...value].length;
@@ -40,9 +55,10 @@ function drawStatus() {
   $('#post-button').disabled = !ready || busy || !$('#post-body').value.trim() || counter($('#post-body').value) > 280;
   const networkNeeded = $('#auth-mode').value !== 'direct';
   const wantsTail = $('#transport').value === 'tailscale';
-  $('#connect').disabled = !ready || connecting || loadingModels || (networkNeeded &&
+  $('#connect').disabled = !ready || connecting || (networkNeeded &&
     (wantsTail !== tailEnabled || (wantsTail && !(tail.state === 'running' && tail.exit?.usable))));
-  for (const id of ['model', 'transport', 'switch-network', 'load-models']) $('#'+id).disabled = connecting || loadingModels || !ready;
+  for (const id of ['model', 'transport', 'switch-network', 'forget-tail']) $('#'+id).disabled = connecting || !ready;
+  $('#forget-tail').hidden = !tailEnabled || tail.state !== 'running';
   $('#exit-node').disabled = connecting || !tail.nodes?.some(n => n.online !== false);
   $('#disconnect').hidden = !session;
   $('#disconnect').disabled = connecting;
@@ -168,7 +184,7 @@ async function boot() {
       if (pending) data.error ? pending.reject(new Error(data.error)) : pending.resolve(data.value);
     };
     try {
-      const status = await request('boot', { tailscale: tailEnabled });
+      const status = await request('boot', { tailscale: tailEnabled, exitNode: prefs.exitNode, mobile: navigator.maxTouchPoints > 1 || /iPhone|iPad|Android/.test(navigator.userAgent) });
       $('#os').textContent = status.os;
       $('#framework').textContent = status.framework + ' ' + status.laravel;
       $('#database').textContent = 'SQLite';
@@ -178,7 +194,10 @@ async function boot() {
       session = status.session;
       drawStatus();
       await refresh();
-      if (resume) openSettings();
+      if ((resume || sessionStorage.getItem(settingsKey)) && !$('#settings').open) {
+        openSettings();
+        if (!resume) connectionStatus('前回の設定を復元しました。「接続する」で続けられます。');
+      }
       // The browser releases this lock with the tab, protecting the ext4 disk across tabs.
       await new Promise(() => {});
     } catch (e) { worker.terminate(); fail(e.message); }
@@ -300,21 +319,26 @@ function renderModels(selected = '') {
   const choices = codex ? codexModels : ['haiku', 'sonnet', 'opus', 'fable'].map(id => ({ id, name: id }));
   for (const choice of choices) select.add(new Option(choice.name, choice.id));
   select.value = choices.some(m => m.id === selected) ? selected : '';
-  $('#load-models').hidden = !codex || codexModels.length > 0;
   shownProvider = provider();
 }
-$('#load-models').onclick = async () => {
-  loadingModels = true; drawStatus();
-  try {
-    codexModels = await request('models');
-    if (!codexModels.length) throw new Error('利用可能なモデルが見つかりません。');
-    renderModels($('#model').value); connectionStatus('モデル一覧を読み込みました。');
-  } catch (err) { connectionStatus(err.message, true); }
-  finally { loadingModels = false; drawStatus(); }
-};
 $('#exit-node').onchange = async () => {
-  try { if ($('#exit-node').value) await request('exit-node', $('#exit-node').value); }
+  const address = $('#exit-node').value;
+  try {
+    if (!address) { drawTail(); return; }
+    await request('exit-node', address);
+    prefs.exitNode = address; savePrefs();
+  }
   catch (err) { connectionStatus(err.message, true); drawTail(); }
+};
+$('#forget-tail').onclick = async () => {
+  if (!confirm('このブラウザの Tailscale 登録を解除してゲストを再起動しますか？ 次回は再登録が必要です。')) return;
+  connecting = true; drawStatus();
+  try {
+    await request('sync');
+    await request('forget-tail');
+    delete prefs.network; delete prefs.exitNode; savePrefs();
+    location.reload();
+  } catch (err) { connecting = false; drawStatus(); connectionStatus(err.message, true); }
 };
 $('#switch-network').onclick = async () => {
   if ((session || messages.some(m => ['queued','running'].includes(m.state))) &&
@@ -322,11 +346,12 @@ $('#switch-network').onclick = async () => {
   try {
     await request('sync');
     sessionStorage.setItem(restartKey, JSON.stringify({ transport: $('#transport').value, provider: provider(),
-      mode: $('#auth-mode').value, catalog: codexModels, draft: $('#post-body').value, model: $('#model').value }));
+      mode: $('#auth-mode').value, draft: $('#post-body').value, model: $('#model').value }));
     location.reload();
   } catch (err) { connectionStatus(err.message, true); }
 };
-$('#transport').onchange = () => { authFields(); drawStatus(); };
+$('#transport').onchange = () => { authFields(); savePrefs(); };
+$('#model').onchange = savePrefs;
 $('#cancel-claude').onclick = () => request('cancel-login').catch(e => connectionStatus(e.message, true));
 $('#send-code').onclick = async () => {
   const code = $('#claude-code').value.trim(); $('#claude-code').value = '';
@@ -346,17 +371,17 @@ function authFields() {
   $('#switch-network').textContent = (wantsTail ? 'Tailscale' : 'Wisp') + ' を有効にして再起動';
   $('#relay-field').hidden = mode === 'direct' || wantsTail;
   $('#relay-url').disabled = $('#relay-field').hidden;
-  if (shownProvider !== provider()) renderModels(session?.provider === provider() ? session.model : '');
+  if (shownProvider !== provider()) renderModels(prefs[provider() + 'Model'] ?? (session?.provider === provider() ? session.model : ''));
   drawStatus();
   $('#auth-help').textContent = device ? 'ChatGPT のセキュリティ設定でデバイスコード認証を許可してください。接続時に公式の認証リンクとコードを表示します。' :
     subscription ? '空欄で接続すると Alpine 内で claude setup-token を起動します。発行済みのトークンも使えます。' :
     'API の利用料金は入力したキーのアカウントに適用されます。';
 }
-function openSettings() { authFields(); drawStatus(); $('#settings').showModal(); }
+function openSettings() { authFields(); $('#settings').showModal(); sessionStorage.setItem(settingsKey, '1'); }
 for (const b of $$('[data-settings]')) b.onclick = openSettings;
-for (const el of $$('input[name=provider],#auth-mode')) el.onchange = () => { $('#secret').value = ''; authFields(); connectionStatus(''); };
+for (const el of $$('input[name=provider],#auth-mode')) el.onchange = () => { $('#secret').value = ''; authFields(); savePrefs(); connectionStatus(''); };
 for (const b of $$('[data-close]')) b.onclick = () => b.closest('dialog').close();
-$('#settings').addEventListener('close', () => { $('#secret').value = ''; });
+$('#settings').addEventListener('close', () => { $('#secret').value = ''; sessionStorage.removeItem(settingsKey); });
 $('#cancel-login').onclick = () => request('cancel-login').catch(e => connectionStatus(e.message, true));
 $('#connection-form').onsubmit = async e => {
   e.preventDefault();
@@ -383,13 +408,12 @@ $('#disconnect').onclick = async () => {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.tagName === 'TEXTAREA') e.target.form?.requestSubmit();
 });
-if (resume) {
-  $('input[name=provider][value=' + (resume.provider === 'claude' ? 'claude' : 'codex') + ']').checked = true;
-  $('#auth-mode').value = resume.mode;
-  $('#transport').value = resume.transport;
-  $('#post-body').value = resume.draft || '';
+$('input[name=provider][value=' + (prefs.provider === 'claude' ? 'claude' : 'codex') + ']').checked = true;
+if (prefs.mode) $('#auth-mode').value = prefs.mode;
+if (prefs.transport) $('#transport').value = prefs.transport;
+if (resume?.draft) {
+  $('#post-body').value = resume.draft;
   $('#post-body').oninput();
-  codexModels = resume.catalog || [];
-  renderModels(resume.model);
 }
+renderModels(prefs[provider() + 'Model']);
 drawStatus(); render(); boot().catch(e => fail(e.message));

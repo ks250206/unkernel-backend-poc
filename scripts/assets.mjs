@@ -6,6 +6,11 @@ import { createGzip } from 'node:zlib';
 await cp('web', 'dist', { recursive: true });
 await mkdir('dist/sdk/_chunks', { recursive: true });
 await mkdir('dist/licenses', { recursive: true });
+await mkdir('dist/sdk/hashes', { recursive: true });
+for (const file of ['sha2.js', '_md.js', '_u64.js', 'utils.js']) {
+  await cp('node_modules/@noble/hashes/' + file, 'dist/sdk/hashes/' + file);
+}
+await cp('node_modules/@noble/hashes/LICENSE', 'dist/licenses/noble-hashes.txt');
 const sdk = 'node_modules/unkernel';
 for (const file of ['web.mjs', 'unkernel.wasm']) await cp(sdk + '/dist/' + file, 'dist/sdk/' + file);
 for (const file of await readdir(sdk + '/dist/_chunks')) {
